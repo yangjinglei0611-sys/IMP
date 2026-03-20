@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>神州智造 · 工业大模型智能体平台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 深度工业暗黑风格背景 */
+        body { background-color: #020617; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        
+        /* 侧边栏导航特效 */
+        .nav-active { background-color: #0F172A; color: #38BDF8; font-weight: 600; border-right: 3px solid #38BDF8; }
+        .nav-item { transition: all 0.2s; border-right: 3px solid transparent; }
+        .nav-item:hover:not(.nav-active) { background-color: #0F172A; border-right: 3px solid #475569; }
+        
+        /* 科技感卡片特效：暗黑模式下的发光边框 */
+        .card-authorized { border-top: 3px solid transparent; }
+        .card-authorized:hover { 
+            transform: translateY(-4px); 
+            box-shadow: 0 10px 30px -10px rgba(56, 189, 248, 0.15); 
+            border-color: #334155;
+            border-top: 3px solid #38BDF8; 
+            background-color: #111827;
+        }
+        
+        /* 滚动条美化 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        
+        .fade-in { animation: fadeIn 0.4s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden text-slate-200">
+
+    <header class="bg-[#0B1120] border-b border-slate-800 h-16 flex-shrink-0 flex justify-between items-center px-6 z-20 relative shadow-2xl">
+        <div class="flex items-center space-x-4">
+            <div class="relative flex items-center justify-center w-10 h-10 bg-gradient-to-br from-blue-600 to-cyan-500 rounded-lg shadow-[0_0_15px_rgba(6,182,212,0.4)]">
+                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                    <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 10v-2m0 8v-2m-2-2H8m8 0h-2"></path>
+                </svg>
+            </div>
+            
+            <div class="flex flex-col">
+                <div class="flex items-center space-x-3">
+                    <span class="text-lg font-bold text-white tracking-wide">神州智造 <span class="font-light text-slate-600 mx-1">|</span> 工业大模型工作台</span>
+                    <span class="px-2 py-0.5 bg-cyan-900/30 text-cyan-400 text-[10px] font-bold rounded border border-cyan-800/50 uppercase tracking-wider">企业旗舰版</span>
+                </div>
+                <span class="text-xs text-slate-500 font-medium mt-0.5">授权企业：神州数码 - 高端制造事业部</span>
+            </div>
+        </div>
+        
+        <div class="flex items-center space-x-6 text-sm">
+            <button class="text-slate-400 hover:text-cyan-400 flex items-center transition-colors"><span class="mr-1.5 text-lg">📊</span> 算力大盘</button>
+            <button class="text-slate-400 hover:text-cyan-400 flex items-center transition-colors"><span class="mr-1.5 text-lg">⚙️</span> 底座配置</button>
+            <div class="flex items-center space-x-3 pl-5 border-l border-slate-800 cursor-pointer group">
+                <div class="w-8 h-8 rounded bg-slate-800 border border-slate-600 flex items-center justify-center text-slate-300 font-bold group-hover:border-cyan-500 transition-colors">BU</div>
+                <div class="flex flex-col">
+                    <span class="text-slate-200 font-medium text-xs group-hover:text-cyan-400 transition-colors">技术总负责人 (BU Head)</span>
+                    <span class="text-emerald-500 text-[10px] flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1 animate-pulse"></span>系统在线</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden z-10 relative">
+        
+        <aside class="w-64 bg-[#0B1120] border-r border-slate-800 flex-shrink-0 overflow-y-auto py-6 shadow-2xl z-10">
+            <div class="px-6 mb-4 text-[11px] font-bold text-slate-500 tracking-widest uppercase">价值链业务域</div>
+            <nav class="flex flex-col space-y-0.5" id="nav-menu">
+                <button onclick="switchTab('rd', this)" class="nav-item nav-active flex items-center w-full px-6 py-3.5 text-left text-sm text-slate-300 focus:outline-none">
+                    <span class="mr-3 text-lg opacity-80">🔬</span> 研发与设计域
+                </button>
+                <button onclick="switchTab('production', this)" class="nav-item flex items-center w-full px-6 py-3.5 text-left text-sm text-slate-300 focus:outline-none">
+                    <span class="mr-3 text-lg opacity-80">⚙️</span> 生产与制造域
+                </button>
+                <button onclick="switchTab('supply', this)" class="nav-item flex items-center w-full px-6 py-3.5 text-left text-sm text-slate-300 focus:outline-none">
+                    <span class="mr-3 text-lg opacity-80">📦</span> 供应链与仓储域
+                </button>
+                <button onclick="switchTab('sales', this)" class="nav-item flex items-center w-full px-6 py-3.5 text-left text-sm text-slate-300 focus:outline-none">
+                    <span class="mr-3 text-lg opacity-80">📈</span> 营销与销售域
+                </button>
+                <button onclick="switchTab('service', this)" class="nav-item flex items-center w-full px-6 py-3.5 text-left text-sm text-slate-300 focus:outline-none">
+                    <span class="mr-3 text-lg opacity-80">🛠️</span> 售后与交付域
+                </button>
+                
+                <div class="px-6 mt-8 mb-4 text-[11px] font-bold text-slate-500 tracking-widest uppercase border-t border-slate-800 pt-6">通用支撑体系</div>
+                
+                <button onclick="switchTab('general', this)" class="nav-item flex items-center w-full px-6 py-3.5 text-left text-sm text-slate-300 focus:outline-none">
+                    <span class="mr-3 text-lg opacity-80">🏢</span> 基础通用与安环
+                </button>
+            </nav>
+        </aside>
+
+        <main class="flex-1 overflow-y-auto p-10 bg-[#0F172A]">
+            <div class="max-w-[1500px] mx-auto">
+                <div class="mb-10 fade-in flex justify-between items-end border-b border-slate-800 pb-6" id="header-container">
+                    <div>
+                        <h1 id="section-title" class="text-3xl font-extrabold text-white tracking-tight flex items-center">
+                            研发与设计域
+                        </h1>
+                        <p id="section-desc" class="text-slate-400 mt-2 text-sm font-medium">状态加载中...</p>
+                    </div>
+                    <div class="hidden lg:flex items-center space-x-3 text-xs text-slate-500 font-mono bg-slate-900/50 px-4 py-2 rounded-lg border border-slate-800">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>API Gateway: ONLINE</span>
+                        <span class="mx-1">|</span>
+                        <span>v2.4.0</span>
+                    </div>
+                </div>
+
+                <div id="agent-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-12">
+                    </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // --- 核心数据字典 (扩充为 5-10 个场景，前 1-2 个黄金场景高亮) ---
+        const tenantData = {
+            rd: {
+                title: "研发与设计域 (R&D)",
+                desc: "聚焦高端研发，提供核心物理仿真、逆向工程与设计辅助能力。",
+                agents: [
+                    { name: "光学与固态仿真智能体", desc: "加速拉曼激光系统、KGW 晶体泵浦能量、脉冲宽度与腔长等复杂物理参数仿真实验。", icon: "🧲", status: "authorized" },
+                    { name: "电路理论辅助设计智能体", desc: "辅助生成与验证现代电路理论模型（如 KHN 滤波器、Butterworth 有源 RC 低通滤波器）。", icon: "🔌", status: "authorized" },
+                    { name: "历史工艺配方寻优智能体", desc: "挖掘过往成功产品的工艺参数，为新产品研发提供最佳参数组合推荐。", icon: "🧪", status: "locked" },
+                    { name: "新材料分子属性预测", desc: "基于图神经网络预测新型高分子材料的物理与化学属性，缩短材料选型周期。", icon: "🧬", status: "locked" },
+                    { name: "图纸与 3D 模型智能审查", desc: "自动提取 CAD 文件关键特征，检查公差冲突及可制造性 (DFM) 缺陷。", icon: "📐", status: "building" },
+                    { name: "专利检索与创新辅助", desc: "多语种技术专利图谱分析，规避知识产权风险并自动生成微创新建议。", icon: "💡", status: "building" }
+                ]
+            },
+            production: {
+                title: "生产与制造域 (Production)",
+                desc: "打造全连接透明工厂，涵盖智能诊断、视觉检测与柔性排产。",
+                agents: [
+                    { name: "设备预测性维护 (PdM)", desc: "集成 CWRU/NASA 高频时序数据，大模型推演退化曲线与 RUL，下发预见性工单。", icon: "⏱️", status: "authorized", url: "agent-pdm.html" },
+                    { name: "视觉外观缺陷检测 (AOI)", desc: "基于 YOLO 视觉架构，毫秒级快速定位组装与封装环节的划痕、脏污、缺角等表面瑕疵。", icon: "👁️", status: "authorized", url: "agent-defect.html" },
+                    { name: "良率归因与根因分析", desc: "分析 Wafer Map 缺陷模式，穿透庞杂 SCADA 日志，精准定位导致良率下降的异常工序。", icon: "🎯", status: "locked" },
+                    { name: "高级排程与派工 (APS)", desc: "处理复杂的重入（Re-entrant）工序与高优先级紧急插单，输出全局最优的产线排程计划。", icon: "📅", status: "locked" },
+                    { name: "工艺参数动态自适应", desc: "结合实时环境温湿度，动态微调回流焊炉温或贴片机压力，保持工艺一致性。", icon: "🎛️", status: "building" },
+                    { name: "产线能耗智能调度", desc: "预测工厂用电高峰，智能错峰调度高耗能设备运行区间，降低整体能源成本。", icon: "⚡", status: "building" },
+                    { name: "首件检测智能比对 (FAI)", desc: "PCBA 首件自动化扫描，智能比对 BOM 与位号图，防范批量错件漏件风险。", icon: "🔍", status: "building" }
+                ]
+            },
+            supply: {
+                title: "供应链与仓储域 (Supply Chain)",
+                desc: "打通上下游数据孤岛，实现物料精准预测与物流全局调度。",
+                agents: [
+                    { name: "核心物料需求预测", desc: "结合历史消耗节拍与未来产线排程计划，精准预测关键原材料及备品备件的需求水位。", icon: "📦", status: "authorized" },
+                    { name: "供应链断链风险预警", desc: "实时抓取全球宏观经济、地缘与气象数据，监控供应商交期波动并自动规划备选方案。", icon: "⚠️", status: "locked" },
+                    { name: "供应商绩效智能评估", desc: "从交期、质量、成本、配合度四个维度自动生成供应商画像与季度评分报告。", icon: "📊", status: "locked" },
+                    { name: "AGV/AMR 厂内物流调度", desc: "利用多智能体强化学习算法，统筹车间上百台机器人的运行路径，杜绝拥堵与死锁。", icon: "🤖", status: "locked" },
+                    { name: "智能仓储库位优化", desc: "根据物料的周转率 (ABC分类) 和体积，动态推荐最优上架货位，提升拣货效率。", icon: "🏢", status: "building" },
+                    { name: "物流干线运输成本寻优", desc: "结合成品交付地、承运商报价与实时路况，自动拼车装箱并规划最优配送路线。", icon: "🚛", status: "building" }
+                ]
+            },
+            sales: { 
+                title: "营销与销售域 (Sales & Marketing)", 
+                desc: "洞察市场商机，赋能销售团队，加速定制化方案与商务报价流转。", 
+                agents: [ 
+                    { name: "大客户作战分析智能体", desc: "针对核心 Top 客户，分析其历史采购偏好与高管动态，辅助生成定制化的产品推介策略。", icon: "🤝", status: "authorized" }, 
+                    { name: "智能报价与技术交底生成", desc: "自动解析客户长达百页的 RFP 需求文档，抽取关键参数并快速生成技术交底书与初步报价单。", icon: "📄", status: "authorized" },
+                    { name: "销售线索打分与赢单预测", desc: "基于历史 CRM 数据训练，对海量商机进行自动评级，帮助销售将精力聚焦于高胜率项目。", icon: "🎯", status: "locked" },
+                    { name: "市场舆情与竞品洞察", desc: "7x24 小时监控行业展会、招投标网站及竞争对手动态，自动提取关键情报生成日报。", icon: "🌐", status: "locked" },
+                    { name: "产销协同预测规划 (S&OP)", desc: "打通销售漏斗与后端产能池，智能测算订单交期可行性，辅助管理层进行产销平衡决策。", icon: "⚖️", status: "building" }
+                ] 
+            },
+            service: { 
+                title: "售后与交付域 (Service & Delivery)", 
+                desc: "保障产品全生命周期质量，沉淀现场知识，提升交付与排障效率。", 
+                agents: [ 
+                    { name: "全生命周期质量追溯", desc: "输入成品序列号 (Lot ID)，一键串联从原材料批次、生产人员到各工序核心参数的全景质检档案。", icon: "🔍", status: "authorized" }, 
+                    { name: "现场交付与故障排查专家", desc: "打通后方研发系统，为前线实施工程师提供设备调试、报错代码解析的智能交互问答向导。", icon: "👨‍🔧", status: "authorized" },
+                    { name: "客诉情绪分析与智能安抚", desc: "分析客户邮件或报修工单中的语气强烈程度，智能判定优先级并生成专业得体的初步回复话术。", icon: "✉️", status: "locked" },
+                    { name: "客户备件预测与库存建议", desc: "根据已售出设备的运行年限与高发故障率，主动向客户推送备件购买建议，创造售后增值收入。", icon: "🛒", status: "locked" },
+                    { name: "设备远程调试辅助", desc: "结合 AR 眼镜或远程视频流，利用机器视觉识别设备当前状态并叠加虚拟操作指示箭头。", icon: "👓", status: "building" }
+                ] 
+            },
+            general: {
+                title: "基础通用与安环 (General & EHS)",
+                desc: "跨业务线底座能力，全面赋能研发效能、行政企管与安全生产环控。",
+                agents: [
+                    { name: "生产安全行为识别", desc: "低成本复用厂区现有监控，实时抓拍无尘室着装违规（未戴静电帽/服）、危险区域违规闯入等行为。", icon: "🛡️", status: "authorized", url: "agent-safety.html" },
+                    { name: "AI Coding 研发效能辅助", desc: "提供代码补全、复杂脚本排错支持，并一键生成 Docker 容器化部署配置，加速业务线 Demo 搭建。", icon: "💻", status: "authorized" },
+                    { name: "企业级多模态知识问答", desc: "打通内网文库，支持对 PDF 手册、规章制度甚至报表截图进行自然语言提问与知识溯源提取。", icon: "🧠", status: "locked" },
+                    { name: "智能合同风控审查", desc: "对标企业法务红线，智能审查大宗采购与销售合同的违约责任、付款周期条款，识别合规风险。", icon: "⚖️", status: "locked" },
+                    { name: "智能招评标辅助底座", desc: "基于历史模板快速生成专业招标文件；并在评标环节实现投标文件的关键指标自动对比与初审提取。", icon: "📑", status: "locked" },
+                    { name: "企业标准与新闻自动生成", desc: "自动完成企业技术标准的合规性初筛编审，以及基于大纲一键生成企业内刊、宣传通报的统一稿件。", icon: "✍️", status: "building" },
+                    { name: "厂务 EHS 综合预警中枢", desc: "集中监控特种气体浓度、危化品温湿度及厂房微震动，联动通风与消防系统实现秒级应急响应。", icon: "🚨", status: "building" },
+                    { name: "项目全程智控预警", desc: "智能核验大型实施项目的关键里程碑进度，评估预算超支与延期风险，保障项目管控的整体效能。", icon: "📊", status: "building" }
+                ]
+            }
+        };
+
+        // 左侧菜单切换交互
+        function switchTab(tabKey, btnElement) {
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('nav-active'));
+            btnElement.classList.add('nav-active');
+            renderAgents(tabKey);
+        }
+
+        // 渲染右侧卡片内容
+        function renderAgents(tabKey) {
+            const data = tenantData[tabKey];
+            const headerContainer = document.getElementById('header-container');
+            
+            // 统计各状态数量
+            const authCount = data.agents.filter(a => a.status === 'authorized').length;
+            const lockedCount = data.agents.filter(a => a.status === 'locked').length;
+            const buildCount = data.agents.filter(a => a.status === 'building').length;
+
+            headerContainer.classList.remove('fade-in');
+            void headerContainer.offsetWidth; // 触发重绘
+            headerContainer.classList.add('fade-in');
+
+            document.getElementById('section-title').innerText = data.title;
+            // 动态显示描述与场景分布
+            let descText = data.desc + ` (已点亮 ${authCount} 个核心场景，${lockedCount} 个待解锁，${buildCount} 个规划中)`;
+            document.getElementById('section-desc').innerText = descText;
+            
+            const grid = document.getElementById('agent-grid');
+            grid.innerHTML = ''; 
+
+            data.agents.forEach((agent, index) => {
+                const delay = index * 30; // 动画级联延迟
+                let cardHTML = '';
+
+                if (agent.status === 'authorized') {
+                    // 已授权样式 (高亮深色卡片)
+                    const targetUrl = agent.url ? `window.location.href='${agent.url}'` : `alert('🚀 【${agent.name}】业务底座已连通，专属分析大盘正在持续优化升级中...')`;
+                    
+                    cardHTML = `
+                        <div class="bg-slate-900 rounded-xl p-6 border border-slate-700 transition-all duration-300 card-authorized cursor-pointer flex flex-col h-64 relative group fade-in shadow-lg" style="animation-delay: ${delay}ms; animation-fill-mode: both;" onclick="${targetUrl}">
+                            <div class="flex justify-between items-start mb-4">
+                                <div class="text-4xl filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]">${agent.icon}</div>
+                                <span class="px-2.5 py-1 text-[10px] font-bold rounded bg-cyan-900/30 text-cyan-400 border border-cyan-800/50 uppercase tracking-widest">已授权</span>
+                            </div>
+                            <h3 class="text-lg font-bold text-white mb-2.5 leading-snug">${agent.name}</h3>
+                            <p class="text-sm text-slate-400 line-clamp-3 leading-relaxed">${agent.desc}</p>
+                            
+                            <div class="absolute bottom-6 left-6 right-6 flex items-center justify-between text-sm mt-auto opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                                <span class="text-cyan-400 font-bold flex items-center text-xs tracking-wider">进入智能工作台</span>
+                                <span class="text-slate-900 bg-cyan-400 w-6 h-6 rounded-full flex items-center justify-center font-bold">→</span>
+                            </div>
+                        </div>
+                    `;
+                } else if (agent.status === 'locked') {
+                    // 未授权样式 (暗淡，灰度)
+                    cardHTML = `
+                        <div class="bg-slate-900/40 rounded-xl p-6 border border-slate-800 flex flex-col h-64 relative group fade-in cursor-not-allowed hover:bg-slate-900/60 transition-colors" style="animation-delay: ${delay}ms; animation-fill-mode: both;" onclick="alert('🔒 该智能体未包含在当前的旗舰版 License 中。请联系客户成功团队获取场景级扩容授权。')">
+                            <div class="flex justify-between items-start mb-4 relative z-0 opacity-40 grayscale">
+                                <div class="text-4xl">${agent.icon}</div>
+                                <span class="px-2.5 py-1 text-[10px] font-bold rounded bg-slate-800 text-slate-500 uppercase tracking-widest border border-slate-700">未解锁</span>
+                            </div>
+                            <h3 class="text-lg font-bold text-slate-500 mb-2.5 leading-snug relative z-0">${agent.name}</h3>
+                            <p class="text-sm text-slate-600 line-clamp-3 leading-relaxed relative z-0">${agent.desc}</p>
+                            
+                            <div class="absolute bottom-6 left-6 right-6 flex items-center justify-between text-xs mt-auto z-20 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <span class="text-orange-500 font-bold flex items-center tracking-wider"><span class="mr-1.5 text-base">🔒</span> 获取授权 License</span>
+                            </div>
+                        </div>
+                    `;
+                } else if (agent.status === 'building') {
+                    // 建设中样式 (虚线边框)
+                    cardHTML = `
+                        <div class="bg-transparent rounded-xl p-6 border-2 border-dashed border-slate-700/50 flex flex-col h-64 relative fade-in opacity-60 hover:border-slate-600 hover:opacity-100 transition-all" style="animation-delay: ${delay}ms; animation-fill-mode: both;">
+                            <div class="flex justify-between items-start mb-4">
+                                <div class="text-4xl grayscale opacity-30">${agent.icon}</div>
+                                <span class="px-2.5 py-1 text-[10px] font-bold rounded bg-slate-800 text-slate-500 uppercase tracking-widest">Roadmap</span>
+                            </div>
+                            <h3 class="text-lg font-bold text-slate-600 mb-2.5 leading-snug">${agent.name}</h3>
+                            <p class="text-sm text-slate-600 line-clamp-3 leading-relaxed">${agent.desc}</p>
+                            
+                            <div class="absolute bottom-6 left-6 right-6 flex items-center text-xs mt-auto">
+                                <span class="text-slate-500 font-bold flex items-center tracking-wider"><span class="mr-1.5 text-base">⏳</span> 算力部署中...</span>
+                            </div>
+                        </div>
+                    `;
+                }
+                grid.insertAdjacentHTML('beforeend', cardHTML);
+            });
+        }
+
+        // 页面加载完毕后默认渲染 "研发与设计域"
+        window.onload = () => {
+            renderAgents('rd');
+        };
+    </script>
+</body>
+</html>

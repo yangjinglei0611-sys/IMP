@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>生产安全行为识别 - 智能体</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0F172A; color: #e2e8f0; font-family: -apple-system, sans-serif; }
+        .scan-line { width: 100%; height: 2px; background: rgba(59, 130, 246, 0.8); position: absolute; box-shadow: 0 0 10px rgba(59,130,246,0.8); animation: scan 2s linear infinite; }
+        @keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+        .fade-in { animation: fadeIn 0.4s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+    <header class="bg-[#1E293B] border-b border-gray-700 h-16 flex items-center px-6 justify-between flex-shrink-0 z-20">
+        <div class="flex items-center space-x-4">
+            <button onclick="window.location.href='index.html'" class="text-gray-400 hover:text-white transition-colors flex items-center text-sm bg-gray-800 px-3 py-1.5 rounded-md">
+                <span class="mr-2">←</span> 返回门户
+            </button>
+            <div class="h-6 w-px bg-gray-600"></div>
+            <h1 class="text-lg font-bold text-white flex items-center"><span class="mr-2 text-xl">🛡️</span> 生产安全行为识别控制台</h1>
+        </div>
+        <div class="flex items-center space-x-4 text-xs">
+            <span class="flex items-center"><span class="w-2 h-2 rounded-full bg-green-500 mr-2"></span> 模型状态：在线推理中</span>
+        </div>
+    </header>
+
+    <main class="flex-1 overflow-hidden p-6 flex gap-6 fade-in">
+        <div class="flex-1 bg-[#1E293B] rounded-xl border border-gray-700 flex flex-col overflow-hidden relative shadow-2xl">
+            <div class="px-4 py-3 border-b border-gray-700 flex justify-between items-center bg-[#0F172A]/50">
+                <span class="font-bold text-sm text-blue-300">📍 实时画面: 车间入口通道 Cam-01</span>
+            </div>
+            <div class="flex-1 relative bg-gray-900 flex items-center justify-center overflow-hidden">
+                <div class="absolute inset-0 opacity-30 bg-[url('https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&q=80&w=800')] bg-cover bg-center"></div>
+                <div class="scan-line hidden" id="safety-scan"></div>
+                <div class="text-gray-500 z-10 text-center" id="safety-placeholder"><span class="text-4xl block mb-2">📹</span> 等待接入视频流...</div>
+                <div id="bbox" class="absolute hidden border-2 border-red-500 bg-red-500/20 w-48 h-64 top-1/4 left-1/3 z-10 transition-all duration-300">
+                    <span class="absolute -top-6 left-0 bg-red-500 text-white text-xs px-2 py-0.5 font-bold">未戴安全帽 (0.94)</span>
+                </div>
+            </div>
+            <div class="p-4 bg-[#1E293B]">
+                <button onclick="toggleInference()" id="btn-safety" class="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold transition-colors shadow-lg">▶ 启动 AI 实时检测</button>
+            </div>
+        </div>
+        
+        <div class="w-96 bg-[#1E293B] rounded-xl border border-gray-700 flex flex-col overflow-hidden shadow-2xl">
+            <div class="px-5 py-4 border-b border-gray-700 font-bold text-sm bg-[#0F172A]/30 flex justify-between">
+                <span>实时事件追溯</span>
+                <span class="text-xs bg-red-500/20 text-red-400 px-2 rounded-full border border-red-500/30">自动录像已开启</span>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar" id="safety-log">
+                <div class="text-xs text-gray-500 text-center mt-20">监控待命，暂无违规事件</div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let isRunning = false, intervalId;
+        function toggleInference() {
+            const btn = document.getElementById('btn-safety'), scan = document.getElementById('safety-scan'), placeholder = document.getElementById('safety-placeholder'), bbox = document.getElementById('bbox'), log = document.getElementById('safety-log');
+            if (!isRunning) {
+                isRunning = true; btn.innerText = "⏸ 停止检测"; btn.classList.replace('bg-blue-600', 'bg-red-600');
+                scan.classList.remove('hidden'); placeholder.classList.add('hidden'); log.innerHTML = '';
+                intervalId = setInterval(() => {
+                    bbox.classList.remove('hidden');
+                    bbox.style.top = Math.floor(Math.random() * 40 + 10) + '%'; bbox.style.left = Math.floor(Math.random() * 60 + 10) + '%';
+                    const logHtml = `<div class="bg-red-500/10 border-l-4 border-red-500 rounded-r p-3 text-sm fade-in mb-3 shadow-sm"><div class="text-red-400 font-bold mb-1 flex justify-between"><span>[${new Date().toLocaleTimeString()}] 违规预警</span><span>🚨</span></div><div class="text-gray-300 text-xs">识别对象: 人员违规<br>规则判定: 未佩戴标准安全帽</div></div>`;
+                    log.insertAdjacentHTML('afterbegin', logHtml);
+                    setTimeout(() => bbox.classList.add('hidden'), 1200);
+                }, 3000);
+            } else {
+                isRunning = false; btn.innerText = "▶ 启动 AI 实时检测"; btn.classList.replace('bg-red-600', 'bg-blue-600');
+                scan.classList.add('hidden'); clearInterval(intervalId); bbox.classList.add('hidden');
+            }
+        }
+    </script>
+</body>
+</html>

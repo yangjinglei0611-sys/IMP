@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AOI 视觉缺陷检测与良率追溯平台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        body { background-color: #020617; color: #F8FAFC; font-family: -apple-system, sans-serif; }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; }
+        .tree-node:hover { background-color: #0F172A; color: #38BDF8; }
+        .active-node { background-color: #0F172A; color: #38BDF8; border-right: 3px solid #38BDF8; }
+        .fade-in { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        /* 扫描线动画 */
+        .scan-line { width: 100%; height: 4px; background: linear-gradient(to bottom, transparent, rgba(56, 189, 248, 0.8), transparent); position: absolute; box-shadow: 0 0 15px rgba(56,189,248,0.8); animation: scan 1.5s linear infinite; z-index: 10; }
+        @keyframes scan { 0% { top: 0; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+        /* 弹窗背景模糊 */
+        .modal-backdrop { backdrop-filter: blur(8px); background-color: rgba(15, 23, 42, 0.85); }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <header class="bg-[#0B1120] border-b border-slate-800 h-14 flex items-center px-6 justify-between z-20 shadow-2xl">
+        <div class="flex items-center space-x-3">
+            <button onclick="window.location.href='index.html'" class="text-slate-400 hover:text-white bg-slate-800 px-3 py-1.5 rounded text-sm transition-colors">← 返回门户</button>
+            <div class="h-5 w-px bg-slate-700"></div>
+            <h1 class="font-bold text-white flex items-center tracking-wide"><span class="text-blue-500 mr-2 text-lg">👁️</span> AOI 全局良率监控与智能追溯中心</h1>
+        </div>
+        <div class="text-xs font-mono text-emerald-400 flex items-center border border-emerald-900/50 bg-emerald-900/20 px-3 py-1 rounded">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span> Vision Engine ONLINE (YOLO-v8)
+        </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden relative">
+        <aside class="w-72 bg-[#0B1120] border-r border-slate-800 flex flex-col z-10 shadow-xl">
+            <div class="p-4 border-b border-slate-800 flex justify-between items-center bg-[#0F172A]/50">
+                <span class="text-xs font-bold text-slate-500 uppercase tracking-widest">视觉检测节点 (AOI Nodes)</span>
+            </div>
+            <div class="flex-1 overflow-y-auto py-2" id="topology-tree"></div>
+        </aside>
+
+        <main class="flex-1 p-6 bg-[#0F172A] overflow-y-auto flex flex-col space-y-4">
+            
+            <div class="flex justify-between items-end fade-in bg-slate-900 p-4 rounded-xl border border-slate-800 shadow-lg">
+                <div>
+                    <h2 class="text-2xl font-bold text-white tracking-tight" id="panel-station-name">请选择检测工位</h2>
+                    <div class="flex items-center mt-1.5">
+                        <span class="bg-blue-900/50 border border-blue-800 text-blue-400 px-2 py-0.5 rounded text-[10px] font-mono mr-2" id="panel-batch">Batch: --</span>
+                        <p class="text-slate-400 text-xs font-mono" id="panel-path">---</p>
+                    </div>
+                </div>
+                <div class="flex space-x-8">
+                    <div class="flex flex-col items-end">
+                        <span class="text-[10px] text-slate-400 uppercase tracking-wide mb-1">今日过检总数</span>
+                        <div class="text-2xl font-mono text-white" id="kpi-total">--</div>
+                    </div>
+                    <div class="flex flex-col items-end">
+                        <span class="text-[10px] text-slate-400 uppercase tracking-wide mb-1">模型推理平均耗时</span>
+                        <div class="text-2xl font-mono text-blue-400" id="kpi-latency">-- ms</div>
+                    </div>
+                    <div class="w-px h-10 bg-slate-700"></div>
+                    <div class="flex flex-col items-end">
+                        <span class="text-[10px] text-emerald-400 uppercase tracking-wide mb-1">当前直通率 (FPY)</span>
+                        <div class="flex items-baseline"><span class="text-3xl font-black text-emerald-400 transition-colors" id="kpi-yield">--</span><span class="text-slate-500 text-sm ml-1">%</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-12 gap-4 flex-1 min-h-[500px]">
+                
+                <div class="col-span-5 flex flex-col space-y-4 fade-in" style="animation-delay: 0.1s;">
+                    <div class="h-64 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col relative shadow-lg">
+                        <div class="flex justify-between items-center mb-3 z-10 px-1">
+                            <h3 class="text-sm font-bold text-slate-300">📹 边缘侧实时推流 (Live Feed)</h3>
+                            <span id="live-status" class="text-[10px] font-bold px-2 py-0.5 rounded border uppercase tracking-widest text-slate-500 border-slate-700 bg-slate-800">等待接入</span>
+                        </div>
+                        <div class="flex-1 bg-black rounded-lg overflow-hidden relative border border-slate-700 shadow-[inset_0_0_20px_rgba(0,0,0,0.8)] flex items-center justify-center">
+                            <div class="scan-line hidden" id="scan-fx"></div>
+                            
+                            <div class="absolute inset-0 bg-cover bg-center transition-all duration-300 shadow-inner" id="camera-bg"></div>
+                            
+                            <div id="bbox-container" class="absolute inset-0 z-10"></div>
+                            <div id="stamp-result" class="absolute z-20 text-6xl font-black opacity-0 transform scale-150 transition-all duration-300 pointer-events-none">OK</div>
+                        </div>
+                        <div class="mt-3 flex justify-between items-center text-[10px] text-slate-500 font-mono px-1">
+                            <span id="img-id">Image ID: ----</span>
+                            <span id="img-time">Timestamp: ----</span>
+                        </div>
+                    </div>
+
+                    <div class="flex-1 bg-gradient-to-br from-slate-900 to-slate-800 border border-slate-700 rounded-xl p-5 shadow-xl relative overflow-hidden flex flex-col">
+                        <div class="absolute top-0 left-0 w-1 h-full bg-red-500" id="ai-status-line"></div>
+                        <h3 class="text-sm font-bold text-white mb-3 flex items-center border-b border-slate-700 pb-2">
+                            <span class="mr-2 text-lg">🧠</span> AI 良率异常归因 (RAG)
+                        </h3>
+                        <div class="space-y-4 flex-1">
+                            <div>
+                                <div class="text-[10px] text-red-400 uppercase tracking-widest mb-1">模式洞察</div>
+                                <div class="text-sm font-bold text-slate-200 leading-snug" id="ai-finding">等待数据...</div>
+                            </div>
+                            <div class="bg-slate-950/40 p-3 rounded border border-slate-700">
+                                <div class="text-[10px] text-emerald-400 uppercase tracking-widest mb-1">跨系统检索根因 & 建议</div>
+                                <div class="text-xs text-slate-400 mb-2 leading-relaxed" id="ai-rag">--</div>
+                                <div class="text-xs font-bold text-emerald-400" id="ai-action">--</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-span-7 flex flex-col space-y-4 fade-in" style="animation-delay: 0.2s;">
+                    <div class="h-64 grid grid-cols-2 gap-4">
+                        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col">
+                            <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">近 8 小时良率 (Yield)</h3>
+                            <div id="yield-chart" class="flex-1 w-full"></div>
+                        </div>
+                        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col">
+                            <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">缺陷柏拉图 (Pareto)</h3>
+                            <div id="pareto-chart" class="flex-1 w-full"></div>
+                        </div>
+                    </div>
+
+                    <div class="flex-1 bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col">
+                        <div class="flex justify-between items-center mb-3 border-b border-slate-700 pb-2">
+                            <h3 class="text-sm font-bold text-white flex items-center">
+                                <span class="text-red-500 mr-2 text-lg">🚫</span> 不良品实时拦截与追溯墙 (NG Traceability)
+                            </h3>
+                            <span class="text-[10px] text-slate-500 font-mono">仅保留最近 50 条记录</span>
+                        </div>
+                        
+                        <div class="grid grid-cols-12 gap-2 px-3 py-2 text-[10px] font-bold text-slate-500 uppercase tracking-widest bg-slate-950 rounded-t-lg border-b border-slate-800">
+                            <div class="col-span-2">拦截时间</div>
+                            <div class="col-span-3">追踪批次 (Batch)</div>
+                            <div class="col-span-3">缺陷判定 (Defect)</div>
+                            <div class="col-span-2">置信度</div>
+                            <div class="col-span-2 text-right">原始快照</div>
+                        </div>
+                        
+                        <div class="flex-1 overflow-y-auto bg-slate-900 rounded-b-lg border border-slate-800 border-t-0" id="ng-log-list">
+                            </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="trace-modal" class="absolute inset-0 modal-backdrop z-50 hidden flex items-center justify-center fade-in">
+        <div class="bg-[#0B1120] border border-slate-700 w-[800px] rounded-2xl shadow-[0_0_50px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col">
+            <div class="bg-slate-900 px-6 py-4 border-b border-slate-800 flex justify-between items-center">
+                <div class="flex items-center">
+                    <span class="text-2xl mr-3">🔍</span>
+                    <div>
+                        <h3 class="text-white font-bold tracking-wide">原始缺陷快照审查 (Snapshot Review)</h3>
+                        <p class="text-xs text-blue-400 font-mono mt-0.5" id="modal-img-id">Image ID: --</p>
+                    </div>
+                </div>
+                <button onclick="closeTraceModal()" class="text-slate-500 hover:text-white text-2xl leading-none">&times;</button>
+            </div>
+            
+            <div class="p-6 grid grid-cols-3 gap-6">
+                <div class="col-span-2 bg-black rounded-lg border border-slate-700 h-72 relative overflow-hidden flex items-center justify-center shadow-inner">
+                    <div class="absolute inset-0 bg-cover bg-center" id="modal-bg-img"></div>
+                    <div id="modal-bbox-container" class="absolute inset-0 z-10"></div>
+                </div>
+                
+                <div class="col-span-1 flex flex-col space-y-4">
+                    <div class="bg-red-900/20 border border-red-500/30 p-3 rounded-lg">
+                        <div class="text-[10px] text-red-400 uppercase tracking-widest mb-1">AI 判定结果</div>
+                        <div class="text-lg font-bold text-white" id="modal-defect">--</div>
+                        <div class="text-xs text-slate-400 mt-1 font-mono">置信度: <span id="modal-conf" class="text-white font-bold">--</span></div>
+                    </div>
+                    
+                    <div class="bg-slate-800/50 border border-slate-700 p-3 rounded-lg space-y-2">
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase tracking-widest">拦截时间</div>
+                            <div class="text-sm font-bold text-slate-200 font-mono" id="modal-time">--</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase tracking-widest">生产批次 (Batch)</div>
+                            <div class="text-sm font-bold text-blue-400 font-mono" id="modal-batch">--</div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-auto">
+                        <button class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded transition-colors border border-slate-600 mb-2">人工复判：误报 (False Alarm)</button>
+                        <button class="w-full py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded transition-colors shadow-lg shadow-red-900/20">确认拦截并隔离</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = "http://localhost:8002/api/aoi"; 
+        let currentStationId = null, inspectionInterval = null, isFirstLoad = true;
+        let latestDashboardData = null; // 用于存储最近一次小时级推演的数据
+
+        // --- ECharts 初始化 ---
+        const yieldChart = echarts.init(document.getElementById('yield-chart'), 'dark', { backgroundColor: 'transparent' });
+        const paretoChart = echarts.init(document.getElementById('pareto-chart'), 'dark', { backgroundColor: 'transparent' });
+        
+        yieldChart.setOption({
+            tooltip: { trigger: 'axis', backgroundColor: '#0F172A', borderColor: '#334155' },
+            grid: { left: '2%', right: '5%', bottom: '5%', top: '10%', containLabel: true },
+            xAxis: { type: 'category', data: [], axisLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#64748B', fontSize: 10 } },
+            yAxis: { type: 'value', min: 90, max: 100, splitLine: { lineStyle: { color: '#1E293B', type: 'dashed' } }, axisLabel: { color: '#64748B', fontSize: 10 } },
+            series: [{ name: '良率', type: 'line', smooth: true, itemStyle: { color: '#10B981' }, areaStyle: { color: 'rgba(16,185,129,0.1)' }, data: [] }]
+        });
+        
+        paretoChart.setOption({
+            tooltip: { trigger: 'item', backgroundColor: '#0F172A', borderColor: '#334155' },
+            grid: { left: '2%', right: '2%', bottom: '5%', top: '10%', containLabel: true },
+            xAxis: { type: 'category', data: [], axisLabel: { color: '#64748B', fontSize: 10, interval: 0, rotate: 15 } },
+            yAxis: { type: 'value', splitLine: { lineStyle: { color: '#1E293B', type: 'dashed' } }, axisLabel: { show: false } },
+            series: [{ type: 'bar', barWidth: '40%', itemStyle: { color: '#F59E0B', borderRadius: [2, 2, 0, 0] }, data: [] }]
+        });
+        window.addEventListener('resize', () => { yieldChart.resize(); paretoChart.resize(); });
+
+        async function initPage() {
+            try {
+                const res = await fetch(`${API_BASE}/topology`);
+                const data = await res.json();
+                const tree = document.getElementById('topology-tree');
+                let html = '';
+                data.data.forEach(line => {
+                    html += `<div class="px-4 py-2 text-sm font-bold text-slate-300">🏭 ${line.name}</div>`;
+                    line.stations.forEach(st => {
+                        html += `<div class="px-8 py-2 text-xs text-slate-500 cursor-pointer tree-node transition-colors flex items-center" id="node-${st.id}" onclick="triggerStation('${st.id}', '${st.name}', '${line.name} > ${st.name}')">🔸 ${st.name}</div>`;
+                    });
+                });
+                tree.innerHTML = html;
+                if (data.data[0] && data.data[0].stations[0]) {
+                    setTimeout(() => triggerStation(data.data[0].stations[0].id, data.data[0].stations[0].name, `${data.data[0].name} > ${data.data[0].stations[0].name}`), 100);
+                }
+            } catch (e) {}
+        }
+
+        function triggerStation(stationId, stationName, path) {
+            document.querySelectorAll('.tree-node').forEach(el => el.classList.remove('active-node'));
+            document.getElementById(`node-${stationId}`).classList.add('active-node');
+            document.getElementById('panel-station-name').innerText = stationName;
+            document.getElementById('panel-path').innerText = path;
+            currentStationId = stationId;
+            isFirstLoad = true; 
+            lastPredictionCompId = null; // 用于图表数据解耦控制
+            
+            document.getElementById('scan-fx').classList.remove('hidden');
+            // 解绑灰色和 grayscale，让实时画面显示原图质感
+            document.getElementById('camera-bg').classList.remove('grayscale');
+            
+            if(inspectionInterval) clearInterval(inspectionInterval);
+            fetchInspectionData(); // 立即加载
+            inspectionInterval = setInterval(fetchInspectionData, 1500); // 秒级实时轮询
+        }
+
+        // --- 核心修改：统一调度实时与长周期数据更新 ---
+        async function fetchInspectionData() {
+            if(!currentStationId) return;
+            try {
+                const res = await fetch(`${API_BASE}/dashboard/${currentStationId}`);
+                latestDashboardData = await res.json(); // 存储最新小时级推演结果
+                const data = latestDashboardData;
+                const batchId = data.batch_id;
+                
+                // ==========================================
+                // 1. 顶部 KPI 与左侧实时画面 (秒级刷新)
+                // ==========================================
+                document.getElementById('panel-batch').innerText = `Batch: ${batchId}`;
+                document.getElementById('kpi-total').innerText = data.kpi.total_inspected.toLocaleString();
+                document.getElementById('kpi-latency').innerText = `${data.kpi.avg_inference_ms} ms`;
+
+                // --- 【修复点1】从后端动态获取专业图片 URL 并注入背景 ---
+                const live = data.live_inspection;
+                // 动态替换背景图片
+                document.getElementById('camera-bg').style.backgroundImage = `url('${live.image_url}')`;
+                
+                document.getElementById('img-id').innerText = `ID: ${live.image_id}`;
+                document.getElementById('img-time').innerText = `Time: ${data.timestamp}`;
+                
+                const statusBadge = document.getElementById('live-status');
+                statusBadge.innerText = live.result === 'OK' ? '过检 PASS' : '拦截 REJECT';
+                statusBadge.className = `text-[10px] font-bold px-2 py-0.5 rounded border uppercase tracking-widest ${live.result === 'OK' ? 'text-emerald-400 border-emerald-700 bg-emerald-900/30' : 'text-red-400 border-red-700 bg-red-900/30'}`;
+
+                const stamp = document.getElementById('stamp-result');
+                stamp.innerText = live.result;
+                stamp.className = `absolute z-20 text-6xl font-black transition-all duration-300 pointer-events-none ${live.result === 'OK' ? 'text-emerald-500/50' : 'text-red-500/80'} transform scale-100 opacity-100`;
+                setTimeout(() => { stamp.classList.replace('scale-100', 'scale-150'); stamp.classList.replace('opacity-100', 'opacity-0'); }, 800);
+
+                const bboxContainer = document.getElementById('bbox-container');
+                bboxContainer.innerHTML = ''; 
+                if (live.result === 'NG') {
+                    live.defects.forEach(defect => {
+                        const [top, left, width, height] = defect.box;
+                        bboxContainer.insertAdjacentHTML('beforeend', `<div class="absolute border-2 border-red-500 bg-red-500/20 shadow-[0_0_10px_red]" style="top:${top}%; left:${left}%; width:${width}%; height:${height}%;"><span class="absolute -top-5 left-0 bg-red-500 text-white text-[9px] font-bold px-1 whitespace-nowrap">${defect.type}</span></div>`);
+                    });
+                    
+                    // 【新功能】动态追加到追溯墙日志，确保把真实的图片 URL 也传过去
+                    appendNgLog(data.timestamp, batchId, live.image_id, live.image_url, live.defects[0].type, live.defects[0].confidence, live.defects[0].box);
+                }
+
+                // ==========================================
+                // 2. 良率、柏拉图、AI归因 (小时级批处理，切换工位或强制刷新时动一次)
+                // ==========================================
+                if (lastPredictionCompId !== currentStationId) {
+                    const yieldVal = data.kpi.current_yield;
+                    const yieldKpiNode = document.getElementById('kpi-yield');
+                    yieldKpiNode.innerText = yieldVal;
+                    yieldKpiNode.className = `text-3xl font-black transition-colors ${yieldVal < 96 ? 'text-red-500' : 'text-emerald-400'}`;
+
+                    // --- 图表更新 ---
+                    const analytics = data.analytics;
+                    yieldChart.setOption({
+                        xAxis: { data: analytics.timeline },
+                        series: [{ data: analytics.yield_trend }]
+                    });
+                    paretoChart.setOption({
+                        xAxis: { data: analytics.pareto.map(item => item.name) },
+                        series: [{ data: analytics.pareto.map(item => item.value) }]
+                    });
+
+                    // --- AI 归因 Agent ---
+                    const ai = data.ai_root_cause;
+                    document.getElementById('ai-status-line').className = `absolute top-0 left-0 w-1 h-full ${ai.alert_level === 'CRITICAL' ? 'bg-red-500' : 'bg-emerald-500'}`;
+                    document.getElementById('ai-finding').innerText = ai.finding;
+                    document.getElementById('ai-rag').innerText = ai.rag_analysis;
+                    document.getElementById('ai-action').innerText = ai.action;
+
+                    // --- 首次加载填充历史日志池 ---
+                    if (isFirstLoad && data.ng_history) {
+                        const logList = document.getElementById('ng-log-list');
+                        logList.innerHTML = ''; // 清空
+                        data.ng_history.forEach(log => {
+                            appendNgLog(log.time, log.batch_id, log.image_id, log.image_url, log.defect_type, log.confidence, log.box, false);
+                        });
+                        isFirstLoad = false;
+                    }
+
+                    // 记录下来，解耦控制
+                    lastPredictionCompId = currentStationId;
+                }
+            } catch (e) {}
+        }
+
+        // --- 【修复点2】接收图片 URL 并动态绑定到日志和点击事件 ---
+        function appendNgLog(time, batchId, imgId, imgUrl, defectType, conf, box, animate = true) {
+            const list = document.getElementById('ng-log-list');
+            // 将 box 数据转为字符串传递给弹窗
+            const boxStr = JSON.stringify(box);
+            
+            const html = `
+                <div class="grid grid-cols-12 gap-2 px-3 py-2.5 items-center border-b border-slate-800/50 hover:bg-slate-800/50 transition-colors ${animate ? 'fade-in bg-red-900/10' : ''}">
+                    <div class="col-span-2 text-xs text-slate-400 font-mono">${time.split('.')[0]}</div>
+                    <div class="col-span-3 text-xs text-blue-400 font-mono truncate" title="${batchId}">${batchId}</div>
+                    <div class="col-span-3 text-xs font-bold text-red-400">${defectType}</div>
+                    <div class="col-span-2 text-xs text-slate-300 font-mono">${(conf * 100).toFixed(1)}%</div>
+                    <div class="col-span-2 text-right">
+                        <button onclick='openTraceModal("${imgId}", "${imgUrl}", "${defectType}", "${time}", "${batchId}", "${conf}", ${boxStr})' class="text-[10px] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 px-2 py-1 rounded transition-colors flex items-center justify-end w-full">
+                            <span class="mr-1">🔍</span> 审查快照
+                        </button>
+                    </div>
+                </div>
+            `;
+            list.insertAdjacentHTML('afterbegin', html);
+            
+            // 限制保留最近 50 条记录
+            if(list.children.length > 50) list.removeChild(list.lastChild);
+            
+            // 如果是新插入的，1秒后移除红色背景高亮
+            if(animate) {
+                const newRow = list.firstElementChild;
+                setTimeout(() => { newRow.classList.remove('bg-red-900/10'); }, 1000);
+            }
+        }
+
+        // --- 【修复点3】弹窗中接收动态传入的图片 URL 并注入到背景 ---
+        function openTraceModal(imgId, imgUrl, defect, time, batch, conf, box) {
+            document.getElementById('trace-modal').classList.remove('hidden');
+            
+            document.getElementById('modal-img-id').innerText = `Image ID: ${imgId}`;
+            document.getElementById('modal-defect').innerText = defect;
+            document.getElementById('modal-time').innerText = time;
+            document.getElementById('modal-batch').innerText = batch;
+            document.getElementById('modal-conf').innerText = `${(conf * 100).toFixed(1)}%`;
+            
+            // 【重要修复】动态设置弹窗内的专业图片背景
+            document.getElementById('modal-bg-img').style.backgroundImage = `url('${imgUrl}')`;
+            
+            // 在弹窗中重绘缺陷框
+            const [top, left, width, height] = box;
+            const bboxContainer = document.getElementById('modal-bbox-container');
+            bboxContainer.innerHTML = `
+                <div class="absolute border-2 border-red-500 bg-red-500/20 shadow-[0_0_20px_red]" style="top:${top}%; left:${left}%; width:${width}%; height:${height}%;">
+                    <span class="absolute -top-6 left-0 bg-red-500 text-white text-xs font-bold px-2 py-0.5 whitespace-nowrap flex items-center"><span class="mr-1 text-[10px]">⚠️</span> ${defect}</span>
+                </div>
+            `;
+        }
+        
+        function closeTraceModal() {
+            document.getElementById('trace-modal').classList.add('hidden');
+        }
+
+        window.onload = initPage;
+    </script>
+</body>
+</html>

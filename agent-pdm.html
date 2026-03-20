@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>预测性维护 (PdM) 融合决策大盘</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        body { background-color: #0F172A; color: #F8FAFC; font-family: -apple-system, sans-serif; }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; }
+        .tree-node:hover { background-color: #1E293B; color: #38BDF8; }
+        .active-node { background-color: #1E293B; color: #38BDF8; border-right: 3px solid #38BDF8; }
+        .pulse-red { animation: pulseRed 2s infinite; }
+        @keyframes pulseRed { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 70% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        /* 弹窗背景模糊 */
+        .modal-backdrop { backdrop-filter: blur(8px); background-color: rgba(15, 23, 42, 0.75); }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <header class="bg-[#020617] border-b border-slate-800 h-14 flex items-center px-6 justify-between z-20">
+        <div class="flex items-center space-x-3">
+            <button onclick="window.location.href='index.html'" class="text-slate-400 hover:text-white bg-slate-800 px-3 py-1.5 rounded text-sm transition-colors">← 返回门户</button>
+            <div class="h-5 w-px bg-slate-700"></div>
+            <h1 class="font-bold text-white flex items-center tracking-wide"><span class="text-blue-500 mr-2 text-lg">⚙️</span> 实时监测与智能决策大盘</h1>
+        </div>
+        <div class="text-xs font-mono text-emerald-400 flex items-center">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span> SCADA & AI Agent ONLINE
+        </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden relative">
+        <aside class="w-80 bg-[#0B1120] border-r border-slate-800 flex flex-col z-10 shadow-2xl">
+            <div class="flex flex-col h-1/3 border-b border-slate-800">
+                <div class="p-4 bg-red-900/10 border-b border-red-900/30 flex justify-between items-center">
+                    <span class="text-xs font-bold text-red-400 uppercase tracking-widest flex items-center"><span class="mr-1.5 text-base">⚠️</span> 待更换设备 (7天内)</span>
+                    <span class="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold" id="urgent-count">0</span>
+                </div>
+                <div class="flex-1 overflow-y-auto p-3 space-y-3" id="urgent-list"></div>
+            </div>
+            <div class="flex flex-col flex-1">
+                <div class="p-4 border-b border-slate-800 flex justify-between items-center bg-[#0F172A]/50">
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-widest">全量资产拓扑 (Topology)</span>
+                </div>
+                <div class="flex-1 overflow-y-auto py-2" id="topology-tree"><div class="p-4 text-slate-500 text-sm">加载资产架构中...</div></div>
+            </div>
+        </aside>
+
+        <main class="flex-1 p-6 bg-[#0F172A] overflow-y-auto flex flex-col space-y-4">
+            
+            <div class="flex justify-between items-end fade-in bg-slate-900 p-5 rounded-xl border border-slate-800 shadow-lg">
+                <div>
+                    <h2 class="text-2xl font-bold text-white tracking-tight" id="panel-comp-name">请选择组件</h2>
+                    <p class="text-slate-400 text-xs mt-1.5 font-mono" id="panel-path">---</p>
+                </div>
+                <div class="flex space-x-8">
+                    <div class="flex flex-col items-end">
+                        <span class="text-[10px] text-slate-400 uppercase tracking-wide mb-1">实时温度</span>
+                        <div class="text-2xl font-mono text-orange-400" id="kpi-temp">-- °C</div>
+                    </div>
+                    <div class="flex flex-col items-end">
+                        <span class="text-[10px] text-slate-400 uppercase tracking-wide mb-1">振动有效值 (RMS)</span>
+                        <div class="text-2xl font-mono text-blue-400" id="kpi-rms">-- g</div>
+                    </div>
+                    <div class="w-px h-10 bg-slate-700"></div>
+                    <div class="flex flex-col items-end">
+                        <span class="text-[10px] text-emerald-400 uppercase tracking-wide mb-1">综合健康分</span>
+                        <div class="flex items-baseline"><span class="text-3xl font-black text-emerald-400" id="kpi-health">--</span><span class="text-slate-500 text-sm ml-1">/100</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="h-64 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col relative shadow-lg fade-in" style="animation-delay: 0.1s;">
+                <div class="flex justify-between items-center mb-1 z-10 px-2">
+                    <h3 class="text-sm font-bold text-slate-300">📈 实时高频状态监测</h3>
+                    <div class="flex space-x-2">
+                        <div class="bg-slate-800 p-1 rounded-md flex text-xs font-bold">
+                            <button id="btn-time" onclick="switchChartMode('time')" class="px-3 py-1 rounded bg-blue-600 text-white transition-colors">时域波形</button>
+                            <button id="btn-fft" onclick="switchChartMode('fft')" class="px-3 py-1 rounded text-slate-400 hover:text-slate-200 transition-colors">FFT 频域图谱</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="realtime-chart" class="flex-1 w-full"></div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-4 flex-1 min-h-[300px] fade-in" style="animation-delay: 0.2s;">
+                <div class="col-span-3 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col relative shadow-lg">
+                    <div class="flex justify-between items-center mb-1 z-10 px-2">
+                        <div class="flex items-center">
+                            <h3 class="text-sm font-bold text-slate-300 mr-4">⏳ 预测性衰退趋势 (RUL)</h3>
+                        </div>
+                    </div>
+                    <div id="prediction-chart" class="flex-1 w-full mt-2"></div>
+                </div>
+
+                <div class="col-span-1 bg-gradient-to-b from-slate-800 to-slate-900 border border-slate-700 rounded-xl p-5 flex flex-col relative shadow-xl">
+                    <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-orange-500 to-red-500" id="order-top-line"></div>
+                    <h3 class="text-sm font-bold text-white mb-5 flex items-center border-b border-slate-700 pb-2">📋 智能维保决策</h3>
+                    
+                    <div class="space-y-4 flex-1">
+                        <div>
+                            <div class="text-[10px] text-slate-400 mb-1 uppercase tracking-wide">预测剩余寿命 (RUL)</div>
+                            <div class="flex items-baseline"><span class="text-3xl font-black text-white" id="order-rul">--</span><span class="text-slate-400 ml-2 font-bold text-sm">天</span></div>
+                        </div>
+                        <div class="bg-slate-950/50 p-3 rounded border border-slate-800">
+                            <div class="text-[10px] text-orange-400 mb-1 uppercase tracking-wide">最优干预日期</div>
+                            <div class="text-lg font-bold text-white" id="order-date">--</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-slate-400 mb-1 uppercase tracking-wide">AI 诊断归因</div>
+                            <div class="text-xs font-bold text-slate-300 leading-tight" id="order-cause">--</div>
+                        </div>
+                    </div>
+                    
+                    <button onclick="openRagModal()" class="w-full mt-4 py-2.5 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white text-sm font-bold rounded transition-all shadow-lg flex justify-center items-center">
+                        <span class="mr-2 text-lg">🤖</span> 生成 AI 维修指引
+                    </button>
+                </div>
+            </div>
+        </main>
+
+        <div id="rag-modal" class="absolute inset-0 modal-backdrop z-50 hidden flex items-center justify-center fade-in">
+            <div class="bg-[#0F172A] border border-slate-700 w-[600px] rounded-2xl shadow-[0_0_50px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col">
+                <div class="bg-slate-900 px-6 py-4 border-b border-slate-800 flex justify-between items-center">
+                    <div class="flex items-center">
+                        <span class="text-2xl mr-3">🤖</span>
+                        <div>
+                            <h3 class="text-white font-bold tracking-wide">AI 维修专家指引 (RAG)</h3>
+                            <p class="text-xs text-blue-400 font-mono mt-0.5">已检索设备手册 & ERP 库存库...</p>
+                        </div>
+                    </div>
+                    <button onclick="closeRagModal()" class="text-slate-500 hover:text-white text-xl">&times;</button>
+                </div>
+                
+                <div class="p-6 space-y-6 flex-1 bg-gradient-to-b from-slate-900 to-[#0F172A]">
+                    <div class="bg-emerald-900/20 border border-emerald-800/50 rounded-lg p-4 flex justify-between items-center">
+                        <div>
+                            <div class="text-[10px] text-emerald-400 uppercase tracking-widest mb-1">预计挽回停机经济损失 (ROI)</div>
+                            <div class="text-2xl font-black text-emerald-400" id="rag-roi">¥ --</div>
+                        </div>
+                        <div class="text-4xl opacity-50">💰</div>
+                    </div>
+
+                    <div>
+                        <div class="text-[11px] text-slate-400 uppercase tracking-widest mb-2 border-b border-slate-700 pb-1">⚙️ ERP 备件联动</div>
+                        <div class="text-sm font-bold text-slate-200 bg-slate-800 px-3 py-2 rounded border border-slate-700" id="rag-parts">
+                            --
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="text-[11px] text-slate-400 uppercase tracking-widest mb-2 border-b border-slate-700 pb-1">📋 标准作业程序 (SOP)</div>
+                        <ul class="space-y-3 text-sm text-slate-300" id="rag-sop">
+                            </ul>
+                    </div>
+                </div>
+                
+                <div class="p-4 bg-slate-900 border-t border-slate-800 flex justify-end space-x-3">
+                    <button onclick="closeRagModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-sm font-bold transition-colors">取消</button>
+                    <button class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded text-sm font-bold transition-colors shadow-lg">直接派发工作流</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const API_BASE = "http://localhost:8001/api/pdm";
+        let currentCompId = null, realtimeInterval = null, lastPredictionCompId = null;
+        let chartMode = 'time'; // 'time' or 'fft'
+        
+        // 用于保存后端的最新数据，以便切换图表时使用
+        let latestData = null;
+
+        // --- ECharts 1: 实时波形/FFT图 ---
+        const rtChartDom = document.getElementById('realtime-chart');
+        const rtChart = echarts.init(rtChartDom, 'dark', { backgroundColor: 'transparent' });
+        let rtWaveData = [], rtXAxis = [];
+        
+        const rtOption = {
+            grid: { left: '3%', right: '2%', bottom: '5%', top: '15%', containLabel: true },
+            xAxis: { type: 'category', data: rtXAxis, boundaryGap: false, show: false },
+            yAxis: { type: 'value', min: -6, max: 6, splitLine: { lineStyle: { color: '#1E293B', type: 'dashed' } } },
+            series: [{ type: 'line', smooth: true, symbol: 'none', itemStyle: { color: '#38BDF8' }, areaStyle: { color: 'rgba(56,189,248,0.2)' }, data: rtWaveData }]
+        };
+        rtChart.setOption(rtOption);
+
+        // --- ECharts 2: 预测曲线 ---
+        const predChartDom = document.getElementById('prediction-chart');
+        const predChart = echarts.init(predChartDom, 'dark', { backgroundColor: 'transparent' });
+        const predOption = {
+            tooltip: { trigger: 'axis', backgroundColor: '#0F172A', borderColor: '#334155', textStyle: { color: '#F8FAFC' } },
+            legend: { data: ['实测评估', '预测路径'], textStyle: { color: '#94A3B8', fontSize: 10 }, top: 0, right: 10 },
+            grid: { left: '3%', right: '4%', bottom: '5%', top: '20%', containLabel: true },
+            xAxis: { type: 'category', boundaryGap: false, axisLine: { lineStyle: { color: '#334155' } } },
+            yAxis: { type: 'value', min: 0, max: 100, splitLine: { lineStyle: { color: '#1E293B', type: 'dashed' } } },
+            series: [
+                { name: '实测评估', type: 'line', smooth: true, symbolSize: 4, itemStyle: { color: '#38BDF8' }, lineStyle: { width: 2 }, data: [] },
+                { name: '预测路径', type: 'line', smooth: true, symbolSize: 4, itemStyle: { color: '#F97316' }, lineStyle: { width: 2, type: 'dashed' }, data: [] }
+            ]
+        };
+        predChart.setOption(predOption);
+        window.addEventListener('resize', () => { rtChart.resize(); predChart.resize(); });
+
+        // --- 初始化 ---
+        async function initPage() { await loadUrgentTasks(); await loadTopology(); }
+
+        async function loadUrgentTasks() {
+            try {
+                const res = await fetch(`${API_BASE}/urgent_tasks`);
+                const data = await res.json();
+                document.getElementById('urgent-count').innerText = data.data.length;
+                let html = '';
+                data.data.forEach(task => {
+                    const isCrit = task.urgency === 'CRITICAL';
+                    html += `<div class="bg-slate-900 border ${isCrit ? 'border-red-500/50 pulse-red' : 'border-orange-500/50'} rounded-lg p-3 cursor-pointer hover:bg-slate-800 transition-colors" onclick="triggerComponent('${task.id}', '${task.name}', '${task.location}')">
+                                <div class="flex justify-between items-start mb-1"><span class="text-sm font-bold text-slate-200">${task.name}</span><span class="text-xs font-black ${isCrit ? 'text-red-400' : 'text-orange-400'}">RUL: ${task.rul_days}天</span></div>
+                                <div class="text-[10px] text-slate-500 truncate">${task.location}</div>
+                             </div>`;
+                });
+                document.getElementById('urgent-list').innerHTML = html;
+            } catch (e) {}
+        }
+
+        async function loadTopology() {
+            try {
+                const res = await fetch(`${API_BASE}/topology`);
+                const data = await res.json();
+                const tree = document.getElementById('topology-tree');
+                let html = '';
+                data.data.forEach(line => {
+                    html += `<div class="px-4 py-2 text-sm font-bold text-slate-300">🏭 ${line.name}</div>`;
+                    line.equipments.forEach(eqp => {
+                        html += `<div class="px-6 py-1 text-xs text-slate-400">⚙️ ${eqp.name}</div>`;
+                        eqp.components.forEach(comp => {
+                            html += `<div class="px-10 py-1.5 text-xs text-slate-500 cursor-pointer tree-node transition-colors flex items-center" id="node-${comp.id}" onclick="triggerComponent('${comp.id}', '${comp.name}', '${line.name} > ${eqp.name} > ${comp.name}')">🔸 ${comp.name}</div>`;
+                        });
+                    });
+                });
+                tree.innerHTML = html;
+            } catch (e) {}
+        }
+
+        function triggerComponent(compId, compName, path) {
+            document.querySelectorAll('.tree-node').forEach(el => el.classList.remove('active-node'));
+            const node = document.getElementById(`node-${compId}`);
+            if (node) node.classList.add('active-node');
+            document.getElementById('panel-comp-name').innerText = compName;
+            document.getElementById('panel-path').innerText = path;
+            
+            currentCompId = compId;
+            rtWaveData = []; rtXAxis = []; lastPredictionCompId = null; 
+            if(realtimeInterval) clearInterval(realtimeInterval);
+            fetchData();
+            realtimeInterval = setInterval(fetchData, 1000);
+        }
+
+        // 切换波形图/FFT图
+        function switchChartMode(mode) {
+            chartMode = mode;
+            document.getElementById('btn-time').className = mode === 'time' ? 'px-3 py-1 rounded bg-blue-600 text-white transition-colors' : 'px-3 py-1 rounded text-slate-400 hover:text-slate-200 transition-colors';
+            document.getElementById('btn-fft').className = mode === 'fft' ? 'px-3 py-1 rounded bg-blue-600 text-white transition-colors' : 'px-3 py-1 rounded text-slate-400 hover:text-slate-200 transition-colors';
+            updateRealtimeChart(); // 立即根据最新数据重绘
+        }
+
+        function updateRealtimeChart() {
+            if (!latestData) return;
+            if (chartMode === 'time') {
+                latestData.real_time.vibration_wave.forEach(val => { rtWaveData.push(val); rtXAxis.push(''); if(rtWaveData.length > 150) { rtWaveData.shift(); rtXAxis.shift(); } });
+                rtChart.setOption({
+                    xAxis: { show: false, type: 'category', data: rtXAxis },
+                    yAxis: { min: -6, max: 6 },
+                    series: [{ type: 'line', data: rtWaveData, itemStyle: { color: '#38BDF8' }, areaStyle: { color: 'rgba(56,189,248,0.2)' } }]
+                });
+            } else {
+                // FFT 模式 (柱状/折线图展示频率能量分布)
+                rtChart.setOption({
+                    xAxis: { show: true, type: 'category', data: latestData.real_time.fft_hz, axisLabel: { color: '#64748B', formatter: '{value} Hz' } },
+                    yAxis: { min: 0, max: 15 },
+                    series: [{ type: 'bar', data: latestData.real_time.fft_wave, itemStyle: { color: '#A855F7' }, areaStyle: null }]
+                });
+            }
+        }
+
+        async function fetchData() {
+            if(!currentCompId) return;
+            try {
+                const res = await fetch(`${API_BASE}/data/${currentCompId}`);
+                latestData = await res.json();
+                const s = latestData.current_status;
+                
+                // 1. 顶部 KPI
+                document.getElementById('kpi-temp').innerText = `${s.temperature} °C`;
+                document.getElementById('kpi-rms').innerText = `${s.vibration_rms} g`;
+                
+                // 2. 实时监测图
+                updateRealtimeChart();
+
+                // 3. 预测大盘与工单 (解耦更新)
+                if (lastPredictionCompId !== currentCompId) {
+                    const hScore = document.getElementById('kpi-health');
+                    hScore.innerText = s.health_score;
+                    hScore.className = `text-3xl font-black ${s.health_score < 60 ? 'text-red-500' : (s.health_score < 80 ? 'text-orange-400' : 'text-emerald-400')}`;
+
+                    const p = latestData.prediction;
+                    const m = latestData.maintenance;
+                    
+                    document.getElementById('order-rul').innerText = s.rul_days;
+                    document.getElementById('order-rul').className = `text-3xl font-black ${s.rul_days <= 7 ? 'text-red-500' : 'text-emerald-400'}`;
+                    document.getElementById('order-date').innerText = m.optimal_date;
+                    document.getElementById('order-cause').innerText = m.cause;
+                    document.getElementById('order-top-line').className = `absolute top-0 left-0 w-full h-1 bg-gradient-to-r ${s.rul_days <= 7 ? 'from-red-600 to-red-400' : 'from-emerald-600 to-emerald-400'}`;
+
+                    const allDates = [...p.history_dates, ...p.future_dates];
+                    const histData = [...p.history_scores, ...Array(p.prediction_scores.length).fill(null)];
+                    const predData = Array(p.history_scores.length - 1).fill(null);
+                    predData.push(p.history_scores[p.history_scores.length - 1]);
+                    predData.push(...p.prediction_scores);
+
+                    predChart.setOption({
+                        xAxis: { data: allDates },
+                        series: [
+                            { data: histData },
+                            { data: predData, markLine: { silent: true, symbol: 'none', lineStyle: { color: '#EF4444', type: 'solid' }, data: [{ yAxis: p.threshold, label: { formatter: '宕机阈值' } }] } }
+                        ]
+                    });
+                    
+                    // 为弹窗填充 RAG 数据
+                    document.getElementById('rag-roi').innerText = latestData.rag_assistant.roi_savings;
+                    document.getElementById('rag-parts').innerText = latestData.rag_assistant.required_parts;
+                    let sopHtml = '';
+                    latestData.rag_assistant.sop_steps.forEach(step => {
+                        sopHtml += `<li class="flex items-start"><span class="text-blue-500 mr-2">✅</span> <span>${step}</span></li>`;
+                    });
+                    document.getElementById('rag-sop').innerHTML = sopHtml;
+
+                    lastPredictionCompId = currentCompId;
+                }
+            } catch (e) { console.error(e); }
+        }
+
+        // --- RAG 弹窗控制 ---
+        function openRagModal() { document.getElementById('rag-modal').classList.remove('hidden'); }
+        function closeRagModal() { document.getElementById('rag-modal').classList.add('hidden'); }
+
+        window.onload = initPage;
+    </script>
+</body>
+</html>
